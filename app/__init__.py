@@ -4,9 +4,12 @@
 """
 from __future__ import annotations
 
+import math
 import os
+from typing import Any
 
 from flask import Flask, jsonify, render_template, request
+from flask.json.provider import DefaultJSONProvider
 
 from .store import (
     InvalidVibration,
@@ -17,6 +20,31 @@ from .store import (
 )
 
 
+def _sanitize_nonfinite(obj: Any) -> Any:
+    """递归把 NaN/±Infinity 浮点数换成 ``None``。
+
+    Python 的 ``json`` 默认会把非有限浮点写成 ``NaN``/``Infinity`` 裸 token，
+    这不是合法 JSON，浏览器 ``response.json()``（JSON.parse）会直接抛错，
+    导致页面连同班次的正常记录都渲染不出来。存储层已保证新写入的数据有限，
+    这里再为"当前版仍含未恢复异常"的边界情况兜底，保证所有 API 响应都是
+    浏览器可解析的严格 JSON；异常记录号通过 ``/api/recovery`` 显式上报。
+    """
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {key: _sanitize_nonfinite(value) for key, value in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_nonfinite(value) for value in obj]
+    return obj
+
+
+class SafeJSONProvider(DefaultJSONProvider):
+    """所有 JSON 响应均为严格合法 JSON（非有限值降级为 null）。"""
+
+    def dumps(self, obj: Any, **kwargs: Any) -> str:
+        return super().dumps(_sanitize_nonfinite(obj), **kwargs)
+
+
 def create_app(data_root: str | None = None) -> Flask:
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     app = Flask(
@@ -24,6 +52,7 @@ def create_app(data_root: str | None = None) -> Flask:
         template_folder=os.path.join(base_dir, "templates"),
         static_folder=os.path.join(base_dir, "static"),
     )
+    app.json = SafeJSONProvider(app)
     data_root = data_root or os.environ.get(
         "VIBRATION_DATA_ROOT", os.path.join(os.getcwd(), "data")
     )
@@ -34,6 +63,11 @@ def create_app(data_root: str | None = None) -> Flask:
     def index() -> str:
         return render_template("index.html")
 
+    @app.get("/api/recovery")
+    def api_recovery():
+        """打开数据卷时的异常扫描/历史恢复报告（网页顶部提示记录号用）。"""
+        return jsonify(store.recovery_report().to_dict())
+
     @app.get("/api/segments")
     def api_segments():
         """返回当前版本的全部段及其当前 min/max。"""
@@ -41,6 +75,7 @@ def create_app(data_root: str | None = None) -> Flask:
         return jsonify(
             {
                 "version": snap.version,
+                "recovery": store.recovery_report().to_dict(),
                 "segments": [
                     {
                         "name": s.name,

@@ -6,6 +6,6 @@ data/
 .gitignore
 .venv/
 venv/
+.pylibs/
 tests/
-scripts/
 *.md

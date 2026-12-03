@@ -34,6 +34,12 @@
     .msg.ok { background: #dafbe1; color: var(--ok); }
     .msg.err { background: #ffebe9; color: var(--err); }
     .msg.warn { background: #fff8c5; color: var(--warn); }
+    .recovery-banner { margin: 0 0 16px; padding: 10px 14px; border-radius: 8px; font-size: 13px; line-height: 1.7; border: 1px solid transparent; }
+    .recovery-banner[hidden] { display: none; }
+    .recovery-banner.ok { background: #dafbe1; border-color: #abf2bc; color: #0f5323; }
+    .recovery-banner.err { background: #ffebe9; border-color: #ffc1bd; color: #8a1f16; }
+    .recovery-banner.warn { background: #fff8c5; border-color: #ecd56b; color: #6b4d00; }
+    .recovery-banner a.rec-link { color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     ul.files { margin: 6px 0 0; padding-left: 18px; }
     .muted { color: var(--muted); font-size: 12px; }
     .full { grid-column: 1 / -1; }
@@ -44,6 +50,8 @@
 <body>
   <h1>风机振动记录复核</h1>
   <div class="sub">按班次分段的本地 CSV · 快照式版本：每次查询的段范围与读数来自同一版本 · 数据版本 <b id="data-version">-</b></div>
+
+  <div id="recovery-banner" class="recovery-banner" role="status" aria-live="polite" hidden></div>
 
   <div class="grid">
     <div class="card">
